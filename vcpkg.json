@@ -12,7 +12,6 @@
             "commonlibsse-ng",
             "directxmath",
             "directxtk",
-            "openvr",
             "simpleini",
             "fmt",
             "spdlog",

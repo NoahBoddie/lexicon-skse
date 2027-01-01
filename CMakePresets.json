@@ -10,13 +10,19 @@
       "name": "base",
       "hidden": true,
       "cacheVariables": {
-        "CMAKE_CXX_FLAGS": "$env{COMMONLIBSSE_COMPILER} $env{COMMONLIBSSE_PLATFORM} $env{COMMONLIBSSE_TEXT}",
-        "BUILD_TESTS": {
+        "CMAKE_CXX_FLAGS": "$env{COMMONLIBSSE_COMPILER} $env{COMMONLIBSSE_PLATFORM} $env{COMMONLIBSSE_TEXT}"
+      }
+    },
+    {
+      "name": "local",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_MODULE_PATH": "${sourceParentDir}/cmake-repository/",
+        "VCPKG_OVERLAY_PORTS": {
           "type": "STRING",
-          "value": "OFF"
+          "value": "${sourceDir}/cmake/ports/;${sourceParentDir}/cmake-repository/ports/"
         }
-      },
-      
+      }
     },
     {
       "name": "vcpkg",
@@ -79,6 +85,7 @@
       "name": "build-debug-msvc",
       "inherits": [
         "base",
+        "local",
         "vcpkg",
         "win32-unicode",
         "x64",
@@ -99,6 +106,7 @@
       "name": "build-release-msvc",
       "inherits": [
         "base",
+        "local",
         "vcpkg",
         "win32-unicode",
         "x64",
