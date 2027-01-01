@@ -24,8 +24,439 @@
 #include "Hooks.hpp"
 
 #include "ConditionAttribute.h"
+#include "Tome.hpp"
+
 namespace LEX
 {
+
+    using SerializeFn = bool(*)(TOME::SerialBuffer& buffer, Object& target);
+
+
+    //This id should be used
+    struct SerializationID
+    {
+
+    };
+
+    namespace Version
+    {
+        namespace _1
+        {
+            struct INTERFACE_VERSION(SerializationManager)
+            {
+                virtual bool RegisterSerializer(const std::string_view& category, SerializeFn serial_fn) = 0;
+                //This version is internal only
+                //virtual bool RegisterSerializer(ITypeInfo* category, SerializeFn serial_fn) = 0;
+
+            };
+        }
+
+        CURRENT_VERSION(SerializationManager, 1);
+    }
+
+
+    struct IMPL_SINGLETON(SerializationManager)
+    {
+        //This can be source ified.
+        struct SerialVariable
+        {
+            Variable* value = nullptr;
+            TypeInfo* type = nullptr;//Ensures the right type is used.
+
+            constexpr operator bool() const noexcept
+            {
+                return value;
+            }
+        };
+
+
+
+        //Note, this will only be used against object types that have strong obscurity.
+
+
+
+        //This similarly is perscribed based on category, or the path of a TypeBase. Type base will be an internal thing.
+        // If something is registered specifically there will be a note made of it. If the given type has a serialization
+        // attribute on it, you can force what that one would use.
+        inline static std::unordered_map<uint64_t, SerializeFn> serializeFunctions;
+
+        //If a specific type owns a specific id, this is what will be used, otherwise, it will use the category.
+        inline static std::unordered_map<TypeBase*, uint64_t> specificIDs;
+
+        //I would like the entries of serializable objects to use their names as a key, with it being a hash.
+        // Alternatively, you can give it a custom id the same as the other thing.
+        inline static std::unordered_map<uint64_t, SerialVariable> serializableObjects;
+
+
+        bool RegisterVariable(Variable& object, TypeInfo* type, uint64_t hash)
+        {
+            auto var = std::addressof(object);
+
+            SerialVariable& slot = serializableObjects[hash];
+
+            assert_if(slot) {
+                //Variable has been taken, can only do this once. If it's already registered
+                return false;
+            }
+
+            slot.value = var;
+            slot.type = type;
+
+            return true;
+        }
+
+        bool RegisterVariable(Variable& object, TypeInfo* type, std::string_view path)
+        {
+            return RegisterVariable(object, type, std::hash<std::string_view>{}(path));
+        }
+
+
+
+
+        bool RegisterType(TypeBase* type, uint64_t hash)
+        {
+            //Makes a specific id.
+        }
+
+
+        uint64_t GetSerialHash(TypeInfo* type)
+        {
+            auto it = specificIDs.find(type->GetAs<TypeBase>());
+
+            if (specificIDs.end() != it) {
+                return it->second;
+            }
+
+            return std::hash<std::string_view>{}(type->GetTypeCategory());
+        }
+
+
+        bool SerializeObject(TOME::SerialBuffer& buffer, Object& target)
+        {
+            //First task is getting the type. Second is determining if it has a exact entry or one derived from its full name.
+            // I'd like to find a quick way to associate this, perhaps I can associate it with the type base in a map.
+
+            uint64_t hash = 0;
+
+            if (buffer.IsSaving() == true) {
+                TypeInfo* type = GetVariableType(target);
+
+                uint64_t hash = GetSerialHash(type);
+            }
+
+
+
+            auto it = serializeFunctions.find(hash);
+
+            if (serializeFunctions.end() != it) {
+                buffer.SerializeData(hash);
+
+                auto func = it->second;
+
+                if (func(buffer, target) == true) {
+                    return true;
+                }
+
+            }
+
+            //buffer.DiscardDepth();
+
+            return false;
+        }
+
+
+        bool RegisterSerializer(const std::string_view& category, SerializeFn serial_fn) override
+        {
+            assert_if(!serial_fn) {
+                return false;
+            }
+
+            uint64_t hash = std::hash<std::string_view>{}(category);
+
+            auto& slot = serializeFunctions[hash];
+
+            assert_if(slot) {
+                return false;
+            }
+
+            slot = serial_fn;
+
+            return true;
+
+        }
+
+
+        void SerializeVariables(TOME::SerialBuffer& buffer);
+    };
+
+
+
+}
+
+namespace TOME
+{
+    using namespace LEX;
+    SerialHandler<Void>;
+
+    /*
+    Void,
+    Number,
+    String,
+    Object,
+    Enumeration,
+    IComponent*,
+    AttributeBase*
+    //*/
+
+
+
+    template<>
+    struct ::TOME::SerialHandler<Number>
+    {
+        void operator()(SerialBuffer& buffer, bool& result, Number& obj)
+        {
+            result = buffer.SerializeData(obj);
+        }
+    };
+
+    template<>
+    struct ::TOME::SerialHandler<String>
+    {
+        void operator()(SerialBuffer& buffer, bool& result, String& obj)
+        {
+            obj = String{ 4 };
+
+
+            size_t size = obj.size();
+
+            result = buffer.SerializeData(size);
+
+            logger::trace("LEX::String::size -> {}", size);
+
+
+            if (buffer.IsLoading() == true) {
+                obj = String{ size };
+            }
+
+            const char* data = obj.data();
+
+            for (size_t i = 0; i < size; i++) {
+                result = buffer.SerializeData(data[i]);
+            }
+        }
+    };
+
+
+    template<>
+    struct ::TOME::SerialHandler<Enumeration>
+    {
+        void operator()(SerialBuffer& buffer, bool& result, Enumeration& obj)
+        {
+
+            auto underlying = obj.underlying();
+            
+            std::string self = obj._policy->GetType()->GetFullName();
+            //I think I'd like to serialize these as data.
+            result = buffer.SerializeData(underlying);
+            result = CallSerialHandler(buffer, self);//This should be stored as data still.
+
+            if (buffer.IsLoading() && result) {
+                if (auto type = LEX::DirectoryManager::instance->GetTypeFromPath(nullptr, self)->As<TypeInfo>()) {
+                    obj = Enumeration{ type ? type->GetEnumPolicy() : nullptr, underlying };
+                }
+                else {
+                    result = false;
+                }
+            }
+        }
+    };
+
+    template<>
+    struct ::TOME::SerialHandler<Object>
+    {
+        void operator()(SerialBuffer& buffer, bool& result, Object& obj)
+        {
+            result = SerializationManager::instance->SerializeObject(buffer, obj);
+        }
+    };
+
+    /*
+    //Currently there's an issue with overloads where this will not really work. I think what I will 
+    // do is maybe introdue this when I can make a signature hash.
+    
+    template<>
+    struct ::TOME::SerialHandler<IComponent*>
+    {
+        void operator()(SerialBuffer& buffer, bool& result, IComponent*& obj)
+        {
+            //In this case it will store the full name of the given type that it's trying to handle
+            // and try to search it out after
+
+            std::string name;
+
+            if (buffer.IsSaving() == true) {
+                name = obj->GetFullName();
+            }
+            
+            result = CallSerialHandler(buffer, name);
+
+            if (buffer.IsLoading() == true) {
+                //if (auto type = LEX::DirectoryManager::instance->GetComponentFromPath(nullptr, name)->As<TypeInfo>()) {
+                //    obj = Enumeration{ type ? type->GetEnumPolicy() : nullptr, underlying };
+                //}
+            }
+        }
+    };
+
+    template<>
+    struct ::TOME::SerialHandler<AttributeBase*>
+    {
+        void operator()(SerialBuffer& buffer, bool& result, IComponent*& obj)
+        {
+            //The idea of this should be storing the owner of the attribute, serializing it as either an info
+            // or a component, and then type type that the attribute is. After that, we search for the same attribute
+            // I think I'll try to make some kind of hash with it somehow.
+
+            //I don't think I'll do this for now at least.
+
+            result = false;
+
+        }
+    };
+
+    //*/
+
+
+
+    template<>
+    struct SerialHandler<Variable>
+    {
+        void operator()(SerialBuffer& buffer, bool& result, Variable& obj)
+        {
+            //Built into this should be protections to make sure that the core type doesn't change.
+
+            //Serialize the index first so we can load it.
+
+            uint8_t index = 0;
+
+            if (buffer.IsSaving() == true) {
+                index = (uint8_t)obj.index();
+            }
+            
+            buffer.Serialize(index);
+
+            if (buffer.IsLoading() == true) {
+                obj.SetValueToIndex((VariableEnum)index);
+            }
+
+
+            std::visit([&](auto& it)
+                {
+                    using T = std::remove_reference_t<decltype(it)>;
+
+                    if constexpr (is_serial_handler<SerialHandler<T>, T>::value) {
+                        result = CallSerialHandler(buffer, it);
+                    }
+                    else {
+                        result = false;
+                    }
+
+                }, obj.value());
+
+            //TODO: Maybe do a catch here for SerialErrors
+            //std::remove_pointer_t<T>::HandleSerialize(buffer, result, obj);
+        }
+    };
+    
+    //This system needs more work before implementing.
+    /*
+    template<>
+    struct ::TOME::SerializeRelevant<Variable>
+    {
+        constexpr bool operator()(Variable& target) noexcept
+        {
+            return !target.IsVoid();
+            
+        }
+    };
+    //*/
+
+
+}
+
+
+namespace LEX
+{
+
+
+    void SerializationManager::SerializeVariables(TOME::SerialBuffer& buffer)
+    {
+        //This could be better. But I think it should work.
+        // I need to reiterate this is as ugly as sin.
+        struct Handler
+        {
+            void operator()(TOME::SerialBuffer& buffer, bool& result, std::pair<const uint64_t, SerialVariable>& pair)
+            {
+                result = buffer.SerializeData(unconst(pair.first));
+
+                if (buffer.IsLoading() == true) {
+                    //This would need a confirm btw
+                    auto it = serializableObjects.find(pair.first);
+
+                    if (serializableObjects.end() != it) {
+                        pair.second = it->second;
+                    }
+                }
+
+                if (result && pair.second) {
+                    Variable& value = *pair.second.value;
+                    TypeInfo* type = pair.second.type;
+
+                    if (std::expected<Variable, TOME::SerialResult> test = buffer.SerializeValue(value);
+                        test && type->CanConvertTo(test->GetTypeInfo()) == true) {
+                        value = test.value();
+                    }
+                    else {
+                        result = test.error_or(TOME::SerialResult::Failure);
+                    }
+                }
+                else
+                    buffer.DiscardDepth();
+            }
+        };
+
+        size_t size = serializableObjects.size();
+
+        buffer.SerializeData(size);
+
+        if (buffer.IsSaving() == true)
+        {
+
+            for (auto& pair : serializableObjects) {
+                buffer.Serialize<Handler>(pair);
+            }
+        }
+        else if (buffer.IsLoading() == true)
+        {
+            for (int i = 0; i < size; ++i) {//needs checks
+                std::pair<const uint64_t, SerialVariable> pair;
+
+                buffer.Serialize<Handler>(pair);
+            }
+        }
+    }
+
+
+
+
+
+
+
+    ///////////////////////////////////////////////
+
+
+
+
     template <size_t I, size_t... Vs>
     struct number_pack : public number_pack<I - 1, Vs..., I - 1>
     {
