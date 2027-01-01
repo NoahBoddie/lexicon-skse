@@ -22,6 +22,10 @@ namespace LEX
 		{
 			func(a1);
 
+			assert_if(Component::HasLinked(LinkFlag::Loaded) == false) {
+				report::error("Other link stages haven't been hit yet");
+			}
+
 			//Component::LinkComponents(LinkFlag::External);
 			FunctorManager::Initialize();
 			Component::LinkComponents(LinkFlag::External);
