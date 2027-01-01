@@ -6,7 +6,7 @@ message("Using toolchain file ${CMAKE_TOOLCHAIN_FILE}.")
 ########################################################################################################################
 project(
         LexiconSKSE
-        VERSION 0.6.3.0
+        VERSION 0.6.8.1
         DESCRIPTION "An SKSE implemenation of Lexicon used as a scripting engine and conditions system."
         LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
