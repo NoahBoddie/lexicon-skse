@@ -20,6 +20,8 @@ include (build_util)
 set(headers
         include/Enums.h
         include/GameObjectStuff.h
+
+	    include/Lexicon/Interfaces/SerializationManager.h
         
 )
 set(sources
