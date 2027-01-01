@@ -292,7 +292,9 @@ namespace LEX
 			}
 
 			FunctorManager::functors[name] = std::move(functor);
-
+			
+			if (usesFile)
+				FunctorManager::preservedNames.emplace(std::string{ script->GetName() });
 
 			report::compile::debug("Functor Complete: {}", formula_string);
 		}
@@ -302,6 +304,9 @@ namespace LEX
 		
 		//This is my way to solve not having optionals (or I could just make optionals.
 		uint8_t paramsRequired = -1;
+
+		//This doesn't need to exist, any time we create a void function I can do it like that.
+		//I think I'd like to create an enum that does this.
 		bool isSolvable = true;
 		bool usesFile = true;
 		double defValue = NAN;
