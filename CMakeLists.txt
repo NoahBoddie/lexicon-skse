@@ -14,7 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
 
 include(GNUInstallDirs)
-include (cmake/build_util.cmake)
+include (build_util)
 
 
 set(headers
@@ -109,15 +109,15 @@ set (SETTING_PATH Data/SKSE/Plugins)
 #add_dependencies(${PROJECT_NAME} Lexicon::Lexicon)	
 
 add_local_dependency(Lexicon lexicon)
-add_local_dependency(Lexicon lexicon)
+add_local_dependency(Tome tome-serializer)
 add_local_dependency(RoguesGalleryClib rogues-gallery-clib)
-message(FINISH XXXX)
 	
 if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
 target_link_libraries(
 	${PROJECT_NAME}
 	PRIVATE
         Lexicon::Lexicon
+        Tome::Tome
         nlohmann_json::nlohmann_json
         nlohmann_json_schema_validator::validator
 )
