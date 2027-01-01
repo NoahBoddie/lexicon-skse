@@ -95,8 +95,6 @@ DEFAULT_LOGGER()
     log->set_level(level);
     log->flush_on(level);
 
-    log->log({}, {});;
-
     spdlog::set_default_logger(std::move(log));
 
 
@@ -410,7 +408,7 @@ SKSEPluginLoad(const LoadInterface* skse) {
     //SettingManager::SetSettingPath("");
     
     logger::InitializeLogging();
-    logger::info("laoding");
+
     //SETTING_PATH;
     
 #ifdef _DEBUG

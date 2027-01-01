@@ -114,7 +114,7 @@ namespace LEX
 
 			auto func = [](std::string_view lit) -> Object
 				{
-					MakeObject((RE::TESForm*)nullptr);
+					//MakeObject((RE::TESForm*)nullptr);
 					std::string a_str = std::string{ lit };
 
 					if (const auto splitID = string::split(a_str, "::"); splitID.size() == 2) {
